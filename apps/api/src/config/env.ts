@@ -14,6 +14,17 @@ const envSchema = z.object({
   VAPID_SUBJECT: z.string().default('mailto:dev@lifepilot.app'),
   OPEN_METEO_BASE_URL: z.string().default('https://api.open-meteo.com/v1'),
   GEOCODING_BASE_URL: z.string().default('https://geocoding-api.open-meteo.com/v1'),
+  // 本地 LLM（Ollama / 任意 OpenAI 兼容服务）：默认关闭，开启后才暴露周报润色能力
+  LLM_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  LLM_PROVIDER: z.enum(['ollama', 'openai-compatible']).default('ollama'),
+  // ollama: http://127.0.0.1:11434（拼 /api/chat）；openai-compatible: https://api.example.com（自动拼 /v1/chat/completions）
+  LLM_BASE_URL: z.string().default('http://127.0.0.1:11434'),
+  LLM_MODEL: z.string().default('qwen3:8b'),
+  LLM_API_KEY: z.string().default('ollama'),
+  LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(120000),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Calendar,
   CheckCircle2,
@@ -21,6 +21,9 @@ import type { DrinkType, TodoPriority, WeeklyReportPayload, WeeklyReportSummary 
 import { DRINK_LABEL, PRIORITY_LABEL, formatLocalDate, shiftLocalDate } from "@lifepilot/shared";
 
 const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
+
+type PolishTone = "encouraging" | "concise" | "reflective";
+type PolishResult = { markdown: string; model: string; provider: string };
 
 const PRIORITY_CLASSES: Record<TodoPriority, string> = {
   LOW: "bg-zinc-100 text-zinc-600 border-zinc-200",
@@ -44,6 +47,8 @@ export default function ReportsPage() {
   const [selectedWeek, setSelectedWeek] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [polished, setPolished] = useState<string | null>(null);
+  const [polishError, setPolishError] = useState<string | null>(null);
 
   const history = useQuery({
     queryKey: ["reports", "history"],
@@ -69,6 +74,25 @@ export default function ReportsPage() {
       void queryClient.invalidateQueries({ queryKey: ["reports"] });
     },
   });
+
+  const polish = useMutation({
+    mutationFn: (tone: PolishTone) =>
+      post<PolishResult>("/reports/weekly/polish", {
+        ...(selectedWeek ? { weekStart: selectedWeek } : {}),
+        tone,
+      }),
+    onSuccess: (data) => {
+      setPolished(data.markdown);
+      setPolishError(null);
+    },
+    onError: (err: Error) => setPolishError(err.message),
+  });
+
+  // 切换周或重新生成后清掉旧润色，避免展示与当前周不符的内容
+  useEffect(() => {
+    setPolished(null);
+    setPolishError(null);
+  }, [selectedWeek, report.data?.weekStart]);
 
   async function copyMarkdown(markdown: string) {
     await navigator.clipboard.writeText(markdown);
@@ -120,6 +144,21 @@ export default function ReportsPage() {
             >
               <Copy className="size-3.5 text-zinc-500" />
               <span>{copied ? "已复制" : "复制报告"}</span>
+            </button>
+          )}
+
+          {r && (
+            <button
+              type="button"
+              className="btn-ghost px-3 py-1.5 text-xs gap-1.5 cursor-pointer"
+              onClick={() => polish.mutate("encouraging")}
+              disabled={polish.isPending}
+              title="调用本地 Ollama 模型把结构化周报改写成叙述版"
+            >
+              <Sparkles
+                className={`size-3.5 text-indigo-500 ${polish.isPending ? "animate-pulse" : ""}`}
+              />
+              <span>{polish.isPending ? "润色中…" : "AI 润色"}</span>
             </button>
           )}
 
@@ -275,6 +314,48 @@ export default function ReportsPage() {
               </div>
             </div>
           </div>
+
+          {/* AI 润色结果（本地模型） */}
+          {polishError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+              {polishError}
+            </div>
+          )}
+          {polished && (
+            <div className="card border-indigo-100 bg-gradient-to-br from-indigo-50/50 to-white">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="size-4 text-indigo-600" />
+                  <h3 className="section-title text-indigo-950">AI 润色版</h3>
+                  <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                    本地模型
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="btn-ghost px-2 py-1 text-xs gap-1.5"
+                  onClick={() => copyMarkdown(polished)}
+                >
+                  <Copy className="size-3.5 text-zinc-500" />
+                  <span>{copied ? "已复制" : "复制"}</span>
+                </button>
+              </div>
+              <div className="space-y-2 text-xs leading-relaxed text-zinc-700">
+                {polished
+                  .split("\n")
+                  .filter((line) => line.trim())
+                  .map((line, i) =>
+                    line.startsWith("## ") ? (
+                      <h4 key={i} className="pt-1 text-sm font-bold text-indigo-900">
+                        {line.slice(3)}
+                      </h4>
+                    ) : (
+                      <p key={i}>{line}</p>
+                    ),
+                  )}
+              </div>
+            </div>
+          )}
 
           {/* 双列 Bento: 本周高光时刻 & 智能下周建议 */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

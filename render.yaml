@@ -40,6 +40,12 @@ services:
         sync: false
       - key: VAPID_SUBJECT
         value: mailto:dev@lifepilot.app
+      # 本地 LLM 默认关闭：云端容器连不到你本机的 Ollama。
+      # 如需 AI 周报润色，改用公网 OpenAI 兼容服务并设置：
+      # LLM_ENABLED=true / LLM_PROVIDER=openai-compatible /
+      # LLM_BASE_URL=https://api.example.com / LLM_API_KEY=sk-... / LLM_MODEL=<模型名>
+      - key: LLM_ENABLED
+        value: "false"
 
   - type: redis
     name: lifepilot-redis

@@ -148,9 +148,32 @@ packages/shared  三端共享类型、WMO 天气码表、饮水目标公式、�
 - **认证**：短效 JWT（Authorization 头）+ httpOnly Cookie 刷新令牌旋转（数据库存哈希，可吊销）
 - **宽容连击**：习惯按「每周目标次数」计连击周数，漏一天不清零（`apps/api/src/modules/habits/streaks.ts`，纯函数有单测）
 - **提醒调度**：BullMQ 每分钟扫描用户提醒时间点 → 免打扰/达标检查 → Web Push（重试 + 指数退避）；同一用户/日期/时刻的去重键存 Redis（`SET NX EX 86400`），多实例与重启都不会重复推送
-- **周报**：按用户时区 ISO 周聚合待办/饮水/习惯 → 结构化 JSON + Markdown，周五定时生成或手动触发
+- **周报**：按用户时区 ISO 周聚合待办/饮水/习惯 → 结构化 JSON + Markdown，周五定时生成或手动触发；可选接本地 Ollama / OpenAI 兼容模型润色（默认关闭）
 - **天气缓存**：Postgres 10 分钟 TTL，源站故障自动降级过期缓存；Provider 抽象类便于扩展新数据源
 - **错误契约**：全局 RFC 7807 problem+json；前端 api client 401 自动刷新重试
+
+## 本地 LLM（Ollama）周报润色
+
+项目计划书预留的「AI 可选润色」已接通，**默认关闭**，开启后只在本机调用，不产生外部 API 费用。
+
+1. 本机启动 Ollama 并拉模型：`ollama pull qwen3:8b`（已装好可跳过）
+2. 在根 `.env`（或 api 进程环境）配置：
+
+   ```bash
+   LLM_ENABLED=true
+   LLM_PROVIDER=ollama
+   LLM_BASE_URL=http://127.0.0.1:11434
+   LLM_MODEL=qwen3:8b
+   ```
+
+3. 重启 api，周报页头部会出现「AI 润色」按钮，调用 `POST /api/v1/reports/weekly/polish` 返回叙述版 Markdown。
+
+要点：
+
+- `qwen3` 是 thinking 模型：走 Ollama 原生 `/api/chat` 并显式 `think: false`，否则 OpenAI 兼容端点会把 token 耗在 `reasoning` 上，`content` 为空。
+- 想换云端模型（任意 OpenAI 兼容服务）：设 `LLM_PROVIDER=openai-compatible`、`LLM_BASE_URL=https://api.example.com`（自动拼 `/v1/chat/completions`）、`LLM_API_KEY=sk-...`。
+- Docker 容器里访问宿主机 Ollama 用 `http://host.docker.internal:11434`（compose 已加 `extra_hosts`）；云端部署请改用公网兼容 API，不要尝试连本机。
+- 未启用或模型不可达时接口返回 503，前端显示错误提示，不影响原有规则版周报。
 
 ## 部署
 
